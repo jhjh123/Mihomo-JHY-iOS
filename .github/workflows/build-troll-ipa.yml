@@ -11,12 +11,12 @@ name: build-troll-ipa
 
 on:
   # 只保留手动触发：私有仓库上 push 触发会排队卡住（Free 套餐拿不到 macOS runner）
+  #
+  # 注意：不要给 workflow_dispatch 加 inputs。
+  # 实测（2026-12-15）：带 inputs 负载触发的 run 会永远停在 queued、拿不到 runner；
+  # 同一个 workflow 不带 inputs 触发就 20 秒内开跑。所以这里固定「总是编内核」，
+  # 需要只编骨架时把下面的「编内核」两步注释掉即可。
   workflow_dispatch:
-    inputs:
-      with_core:
-        description: "编译真内核（关掉则只编骨架，用于排查界面问题）"
-        type: boolean
-        default: true
 
 jobs:
   build:
@@ -51,7 +51,6 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
 
       - name: 装 Go
-        if: ${{ inputs.with_core }}
         uses: actions/setup-go@v5
         with:
           go-version: "1.23"
@@ -59,7 +58,6 @@ jobs:
 
       # 这一步是整条链里最慢的（拉 mihomo 依赖 + 交叉编译），首次约 5–10 分钟
       - name: 编内核 mihomo v1.19.35
-        if: ${{ inputs.with_core }}
         working-directory: ${{ steps.loc.outputs.dir }}
         run: |
           set -e
@@ -69,7 +67,6 @@ jobs:
           ls Frameworks/Mihomo.xcframework
 
       - name: 把内核注入工程
-        if: ${{ inputs.with_core }}
         working-directory: ${{ steps.loc.outputs.dir }}
         run: |
           python3 scripts/core/inject-framework.py
