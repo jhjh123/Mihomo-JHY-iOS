@@ -1,4 +1,4 @@
-# Mihomo-JH.Y · iOS 客户端工程骨架 v0.4（巨魔路线 + 云上编译 + 一键发布）
+# Mihomo-JH.Y · iOS 客户端工程骨架 v0.5（已用 GitHub Actions 真实编出 ipa）
 
 Windows 版 2.6 现在是 WinForms + mihomo 子进程。iOS 不允许起子进程，也不允许自己建虚拟网卡，
 所以 iOS 版的结构只能是这样：
@@ -88,6 +88,23 @@ xcodegen generate && open MihomoJHY.xcodeproj
 ```
 
 Xcode 里填好 Team，选真机 Run。第一次点「启动」允许 VPN 权限后，状态变「已连接」即算骨架通了。
+
+## 首次真实编译（2026-12-14）
+
+不是"应该能编"，是已经编出来了：
+
+| 项 | 值 |
+| --- | --- |
+| 构建环境 | macOS 26.7.3 + Xcode 26.6（`macos-latest`） |
+| 流水线 | 8 个 step 全 success，耗时 71 秒（不含排队） |
+| 产物 | `Mihomo-JH.Y-troll.ipa` 107,026 B |
+| SHA-256 | `49814F10EC8B1BF798DECD8FFCD77D30B57DEED1E0634F53F8761F938237624` |
+| 架构 | 两个二进制都是 `Mach-O 64-bit arm64`（真机） |
+| 权限 | 主 App 与 appex 都嵌入了 `networkextension: packet-tunnel-provider` + App Group |
+| 扩展 | `com.apple.networkextension.packet-tunnel` / `PacketTunnel.PacketTunnelProvider` |
+
+这一路上修掉的四个坑（`macos-14` 退役、Free 私有仓库没 macOS runner、xcframework 声明、两个 Swift 错误）
+都记在 `docs/05-无Mac编译.md` 第六节，带真实报错原文。
 
 ## 图标
 

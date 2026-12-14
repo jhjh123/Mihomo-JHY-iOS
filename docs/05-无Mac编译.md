@@ -102,3 +102,68 @@ ipa 是「骨架模式」——隧道能建、能停，但不转发流量，因�
 接着按 `02-内核集成.md` 的四步走（内核也能在同一条 Actions 流水线里 gomobile bind，加一步 `bash scripts/build-core.sh`）。
 
 装到手机后第一件事仍然是看 App 里「**配置目录**」栏是不是「共享：是」，原因见 `04-巨魔安装.md` 第五节。
+
+## 六、实测记录（2026-12-14，真机真跑）
+
+这一节不是推测，是这台工程实际跑通前踩到的四个坑，按发生顺序：
+
+### 坑 1：`macos-14` 标签已退役
+
+第一版写的 `runs-on: macos-14`，job 被系统**瞬间取消**：
+
+```
+created 19:48:28Z → completed/cancelled 19:48:31Z
+steps: 0 个，日志 zip 只有 22 字节（空）
+```
+
+换 `macos-latest` 后立即正常。实测环境：
+
+```
+ProductVersion: 26.7.3
+Xcode 26.6
+```
+
+macOS 26 / Xcode 26 时代，`macos-13`、`macos-14` 这类老标签按不下去。
+**结论：一律用 `macos-latest`**（已改到 workflow 里）。
+
+### 坑 2：Free 套餐的私有仓库分不到 macOS runner
+
+同样是 `macos-latest`：
+
+| 仓库可见性 | 结果 |
+| --- | --- |
+| 私有 | 排队 10 分钟，`runner: None`，一直 `queued`，日志为空 |
+| 公开 | 2 分钟内出结果（第一次 1 分 11 秒，之后 3 分钟含排队） |
+
+同一个仓库、同一份 workflow，只有可见性不同。所以在 Free 套餐下**想让 GitHub 免费编 iOS，仓库得是公开的**；
+要保私有就得 GitHub Pro，或者换 Codemagic 这类给私有仓库 macOS 额度的服务。
+
+### 坑 3：声明了不存在的 xcframework，`optional` 也挡不住
+
+`project.yml` 里写过：
+
+```yaml
+- framework: Frameworks/Mihomo.xcframework
+  optional: true
+```
+
+Xcode 直接报错：
+
+```
+error: There is no XCFramework found at '.../Frameworks/Mihomo.xcframework'.
+```
+
+**`optional: true` 只影响链接强度，不影响"文件必须存在"这个检查。**
+现在 `project.yml` 不再声明它，编好内核后在 Xcode 里手动加（见 `Frameworks/README.txt`）。
+
+### 坑 4：两个 Swift 编译错误（第一次真正编译才暴露）
+
+```
+PacketTunnelProvider.swift:44: error: type 'AppGroup' has no member 'writeLastError'
+PacketTunnelProvider.swift:75: warning: string literal is not a valid Objective-C selector
+```
+
+前者是重构共享目录时把 `writeLastError` 挪进了 `ConfigStore`，扩展里没跟着改；
+后者是 `Selector(("socket.fileDescriptor"))` 的写法，改用 `NSSelectorFromString(key)`。
+
+修完这两个，构建全绿：8 个 step 全 success，产物 `Mihomo-JH.Y-troll.ipa` 105 KB。

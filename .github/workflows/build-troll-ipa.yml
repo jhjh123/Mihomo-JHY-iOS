@@ -10,10 +10,8 @@
 name: build-troll-ipa
 
 on:
+  # 只保留手动触发：旧版配置里带 push 触发，在私有仓库上会一推就排队卡住
   workflow_dispatch:
-  push:
-    paths:
-      - "**"
 
 jobs:
   build:
