@@ -167,3 +167,14 @@ PacketTunnelProvider.swift:75: warning: string literal is not a valid Objective-
 后者是 `Selector(("socket.fileDescriptor"))` 的写法，改用 `NSSelectorFromString(key)`。
 
 修完这两个，构建全绿：8 个 step 全 success，产物 `Mihomo-JH.Y-troll.ipa` 105 KB。
+
+## 七、v0.6 又踩到的三个坑（2026-12-15 实测）
+
+1. **`workflow_dispatch` 带 `inputs` 负载 → run 永远 queued**。
+   同一个 workflow 不带 inputs 触发，20 秒内就开跑；带 `{"inputs":{...}}` 就卡在
+   `queued`、`runner_name: None`。所以现在的 workflow 干脆不定义 inputs。
+2. **`runs-on: macos-latest` / `macos-13` 拿不到 runner**（排队十几分钟不动）。
+   同仓库探针结果：`macos-15` 秒级起跑（macOS 15.8.3），`ubuntu-latest` 秒级起跑，
+   `macos-13` 一直 queued。workflow 已固定 `runs-on: macos-15`。
+3. **mihomo 仓库默认分支 `main` 已经不是内核源码**（指向一个无关的 Python 项目）。
+   克隆必须 `--branch v1.19.35` 或 `Alpha`，否则拿到的是完全不相关的东西。

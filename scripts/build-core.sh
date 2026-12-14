@@ -18,7 +18,7 @@ OUT="$ROOT/Frameworks/Mihomo.xcframework"
 SRC="${1:-$ROOT/scripts/mihomo-src}"
 REF="${MIHOMO_REF:-v1.19.35}"
 
-echo "== 1/5 准备 mihomo 源码（$REF）=="
+echo "== 1/5 准备 mihomo 源码（${REF}）=="
 if [ ! -d "$SRC/.git" ]; then
   git clone --depth 1 --branch "$REF" https://github.com/MetaCubeX/mihomo.git "$SRC"
 else

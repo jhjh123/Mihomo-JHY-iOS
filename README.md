@@ -1,4 +1,14 @@
-# Mihomo-JH.Y · iOS 客户端工程骨架 v0.5（已用 GitHub Actions 真实编出 ipa）
+# Mihomo-JH.Y · iOS 客户端 v0.6（真内核 + 五页界面）
+
+**v0.6 相对 v0.5 的变化**
+
+| 项 | v0.5（骨架） | v0.6（现在） |
+| --- | --- | --- |
+| 内核 | 空壳，隧道建立但不转发 | mihomo v1.19.35 真内核，走 `file-descriptor` 接管 utun |
+| 界面 | 单页 Form | 五个 Tab：首页/配置/规则/设置/关于（对齐 Windows 2.6） |
+| 数据更新 | 无 | 设置页可更新 geoip.dat / geosite.dat / country.mmdb |
+| MTU | 9000 | 1500（两端口径统一，避免「连上打不开网页」） |
+| CI | 只编 App | 先 `gomobile bind` 编内核 → 注入工程 → 再编 App |
 
 Windows 版 2.6 现在是 WinForms + mihomo 子进程。iOS 不允许起子进程，也不允许自己建虚拟网卡，
 所以 iOS 版的结构只能是这样：
