@@ -1,0 +1,13 @@
+# 编译产物
+build/
+*.ipa
+*.zip
+*.xcarchive
+DerivedData/
+
+# 内核二进制（自己编，别进仓库）
+Frameworks/*.xcframework/
+Frameworks/*.framework/
+
+# 系统垃圾
+.DS_Store

@@ -1,0 +1,82 @@
+# 05 没有 Mac 怎么编出 ipa
+
+## 一、先说「云电脑开 macOS 模拟器」能不能成
+
+我在这台在线环境里实测了一遍，结论是**不行**，证据都是命令输出：
+
+| 检查项 | 实测结果 | macOS 虚拟机要什么 |
+| --- | --- | --- |
+| `/dev/kvm` | 不存在 | KVM 加速必须，否则退回 QEMU 纯软件模拟 |
+| CPU 虚拟化标志 | 没有 `vmx` / `svm` | 需要硬件虚拟化透传 |
+| 虚拟化类型 | `container-other`（容器） | 需要能装内核模块 / 直通设备 |
+| 磁盘可用 | **9.7 GB** | macOS 装完约 20 GB，加 Xcode 40 GB 起 |
+| 内存 | **3 GB** | 8 GB 勉强，16 GB 才能编 Xcode 工程 |
+| qemu | 未安装 | 需要 qemu-system-x86_64 + OpenCore |
+
+纯软件模拟（TCG）虽然能启动 macOS，但**开一次机几十分钟、装 Xcode 要十几小时、编译一个 Swift 工程基本跑不完**——
+这条路的时间成本远超「借台 Mac 十分钟编完」。
+
+另外提一句：Apple 的许可协议只允许 macOS 跑在 Apple 硬件上，商用云厂商也都不提供 x86 的 macOS 虚拟机。
+
+**所以要「云上编」，正确形态是租/蹭一台真正的 Mac**，不是模拟器。见下面三条。
+
+## 二、首选：GitHub Actions 的 macOS runner（免费，零配置）
+
+这是唯一「不用买设备、不用信用卡、不用自己搭虚拟机」的路。macOS runner 就是一台真 Mac（Apple Silicon + Xcode 15）。
+
+流程：
+
+```bash
+# 1) 在 GitHub 建一个仓库（私有也行）
+# 2) 把 ios-skeleton 里的内容作为仓库根目录推上去
+cd ios-skeleton
+git init && git add . && git commit -m "ios skeleton v0.3"
+git remote add origin https://github.com/<你>/<仓库>.git
+git push -u origin main
+```
+
+3）网页上：仓库 → **Actions** → 左侧 **build-troll-ipa** → 右侧 **Run workflow** → 绿色按钮；
+4）等 3–6 分钟，页面底部 **Artifacts** 下载 `Mihomo-JH.Y-troll-ipa`，解压得到 `Mihomo-JH.Y-troll.ipa`；
+5）把 ipa 传手机 → 巨魔 → Install IPA File。
+
+workflow 文件已经写好：`.github/workflows/build-troll-ipa.yml`，它做四件事——
+装 xcodegen、生成工程、跑 `make-ipa.sh --sign`、**自检扩展权限里有没有 `networkextension`**，
+没有就直接让构建失败（省得你装到手机上才发现不对）。
+
+额度（会变，以官网为准）：
+
+| 仓库类型 | 额度 | 备注 |
+| --- | --- | --- |
+| 公开仓库 | 免费不限量 | 代码会公开，介意就建私有 |
+| 私有仓库 | 2000 分钟/月，macOS 按 **10 倍**计 | 一次构建 5 分钟算 50 分钟，约够 40 次 |
+
+Artifacts 保留 30 天（workflow 里设的），下载后自己存好。
+
+## 三、备选：租一台云 Mac（按小时）
+
+适合「要反复改、反复编」的情况：
+
+| 服务 | 形态 | 注意 |
+| --- | --- | --- |
+| MacStadium | 整机 Mac mini 租用 | 月付为主，价格按官网 |
+| Scaleway / MacinCloud 等 | 按小时/按天 | 装 Xcode 要 Apple ID 登录，登录环节可能需要你在浏览器里操作 |
+| AWS EC2 `mac2.metal` | 按小时，但**最短 24 小时**起租 | 贵，只适合一次性 |
+
+拿到机器后就是普通 Mac 流程：`xcodegen generate` → `bash scripts/trollstore/make-ipa.sh --sign`。
+
+## 四、自己搭 OSX-KVM 的前提（只在你自有硬件上考虑）
+
+真有台带 KVM 的 Linux 机器（Intel/AMD，支持 VT-x/AMD-V 且 BIOS 打开）也能搞：
+
+- 磁盘 ≥ 80 GB、内存 ≥ 16 GB，CPU 需 AVX2；
+- `qemu-system-x86_64` + OpenCore（OSX-KVM 项目）+ macOS 安装盘（约 12 GB）；
+- 装完再装 Xcode（约 10 GB 下载、40 GB 占用），首次启动还要 `xcodebuild -runFirstLaunch`。
+
+这条路的坑比前面两条加起来还多，除非你本来就有闲置机器，否则不值。
+
+## 五、编译出来之后
+
+ipa 是「骨架模式」——隧道能建、能停，但不转发流量，因为内核还没编进去。
+接着按 `02-内核集成.md` 的四步走（内核也能在同一条 Actions 流水线里 gomobile bind，加一步 `bash scripts/build-core.sh`）。
+
+装到手机后第一件事仍然是看 App 里「**配置目录**」栏是不是「共享：是」，原因见 `04-巨魔安装.md` 第五节。

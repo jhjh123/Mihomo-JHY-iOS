@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  巨魔（TrollStore）路线用的 entitlement —— 不做 Apple 签名，但要让系统认这份权限。
+  用法：ldid -S<本文件> 可执行文件（见 scripts/trollstore/make-ipa.sh）
+
+  这份是「完整版」：额外带了 no-container，让 /var/mobile/... 可写，
+  这样即使 App Group 拿不到共享容器，主 App 和扩展也能用同一个系统目录交换配置。
+
+  如果装上后隧道起不来（NE 被拒），换成 entitlements-min.plist 再签一次。
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 假装一个 team，让系统能拼出 application-identifier；TROLLTROLL 是吉祥物写法 -->
+	<key>application-identifier</key>
+	<string>TROLLTROLL.com.jianghu.MihomoJHY</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>TROLLTROLL</string>
+
+	<!-- 共享容器：装了之后 App 里「配置目录」那栏若显示 App Group 路径，说明这条生效了 -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.jianghu.mihomojhy</string>
+	</array>
+
+	<!-- 隧道权限：NetworkExtension 必须这条，缺了扩展根本不会被加载 -->
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>packet-tunnel-provider</string>
+	</array>
+
+	<!-- 沙盒豁免：让 app 能读写 /var/mobile/Library/Application Support/… -->
+	<key>platform-application</key>
+	<true/>
+	<key>com.apple.private.security.no-container</key>
+	<true/>
+
+	<!-- 允许调试器附加，方便你在 Xcode Devices 里看日志 -->
+	<key>get-task-allow</key>
+	<true/>
+</dict>
+</plist>

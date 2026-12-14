@@ -1,0 +1,82 @@
+# 在 GitHub Actions 的 macOS runner 上编出巨魔版 ipa —— 你本地不需要任何 Mac
+#
+# 用法：
+#   1) 仓库 → Actions → 左侧 build-troll-ipa → Run workflow
+#   2) 跑完在页面底部 Artifacts 下载 Mihomo-JH.Y-troll-ipa（zip，里面是 ipa）
+#   也可以直接跑 scripts/github-publish.sh，它会代你触发并下载
+#
+# 额度：公开仓库免费不限量；私有仓库 macOS runner 按 10 倍计时，
+#       免费额度 2000 分钟/月 → 实际约 200 分钟 macOS 时间，够编几十次。
+name: build-troll-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "**"
+
+jobs:
+  build:
+    # macos-14 = Apple Silicon + Xcode 15，够编 iOS 15+ 的工程
+    runs-on: macos-14
+    timeout-minutes: 30
+
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 定位工程目录
+        id: loc
+        run: |
+          # 支持两种布局：仓库根就是工程，或者工程在 ios-skeleton/ 子目录里
+          if [ -f ios-skeleton/project.yml ]; then
+            echo "dir=ios-skeleton" >> "$GITHUB_OUTPUT"
+          elif [ -f project.yml ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            echo "找不到 project.yml" >&2
+            exit 1
+          fi
+
+      - name: 看环境（出问题时先看这段）
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: 装 xcodegen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: xcodegen generate
+
+      - name: 编译 + ad-hoc 签名 + 打包 ipa
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: bash scripts/trollstore/make-ipa.sh --sign
+
+      - name: 自检产物
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          set -e
+          IPA=Mihomo-JH.Y-troll.ipa
+          test -f "$IPA" || { echo "没生成 ipa"; exit 1; }
+          ls -lh "$IPA"
+          unzip -l "$IPA" | head -20
+          # 关键：扩展二进制的权限里必须有 networkextension，否则装上不能用
+          rm -rf /tmp/chk && mkdir -p /tmp/chk
+          unzip -q "$IPA" -d /tmp/chk
+          APPEX="/tmp/chk/Payload/MihomoJHY.app/PlugIns/PacketTunnel.appex"
+          test -d "$APPEX" || { echo "扩展没打进包"; exit 1; }
+          echo "--- PacketTunnel.appex 权限 ---"
+          codesign -d --entitlements :- "$APPEX"
+          echo "--- 主 App 权限 ---"
+          codesign -d --entitlements :- "/tmp/chk/Payload/MihomoJHY.app"
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mihomo-JH.Y-troll-ipa
+          path: ${{ steps.loc.outputs.dir }}/Mihomo-JH.Y-troll.ipa
+          if-no-files-found: error
+          retention-days: 30
