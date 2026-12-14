@@ -1,17 +1,22 @@
 # 在 GitHub Actions 的 macOS runner 上编出巨魔版 ipa —— 你本地不需要任何 Mac
 #
+# 这一版是「真内核」：先 gomobile bind 把 mihomo 编成 Mihomo.xcframework，
+# 再把它注入工程，最后才编译 App。整条链跑通后 ipa 里的内核会真的接管流量。
+#
 # 用法：
 #   1) 仓库 → Actions → 左侧 build-troll-ipa → Run workflow
 #   2) 跑完在页面底部 Artifacts 下载 Mihomo-JH.Y-troll-ipa（zip，里面是 ipa）
 #   也可以直接跑 scripts/github-publish.sh，它会代你触发并下载
-#
-# 额度：公开仓库免费不限量；私有仓库 macOS runner 按 10 倍计时，
-#       免费额度 2000 分钟/月 → 实际约 200 分钟 macOS 时间，够编几十次。
 name: build-troll-ipa
 
 on:
-  # 只保留手动触发：旧版配置里带 push 触发，在私有仓库上会一推就排队卡住
+  # 只保留手动触发：私有仓库上 push 触发会排队卡住（Free 套餐拿不到 macOS runner）
   workflow_dispatch:
+    inputs:
+      with_core:
+        description: "编译真内核（关掉则只编骨架，用于排查界面问题）"
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -19,7 +24,7 @@ jobs:
     # 指定它会导致 job 被系统瞬间取消（1 秒、0 个 step、日志为空）。
     # 实测 macos-latest = macOS 26.7.3 + Xcode 26.6。
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: 取代码
@@ -44,6 +49,33 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
+      - name: 装 Go
+        if: ${{ inputs.with_core }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+
+      # 这一步是整条链里最慢的（拉 mihomo 依赖 + 交叉编译），首次约 5–10 分钟
+      - name: 编内核 mihomo v1.19.35
+        if: ${{ inputs.with_core }}
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          set -e
+          bash scripts/build-core.sh
+          test -d Frameworks/Mihomo.xcframework || { echo "内核没编出来"; exit 1; }
+          du -sh Frameworks/Mihomo.xcframework
+          ls Frameworks/Mihomo.xcframework
+
+      - name: 把内核注入工程
+        if: ${{ inputs.with_core }}
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          python3 scripts/core/inject-framework.py
+          # 注入后必须真的出现在 project.yml 里，否则等于白编
+          grep -q "Mihomo.xcframework" project.yml || { echo "注入失败"; exit 1; }
+          grep -n "CORE_BEGIN" -A2 project.yml
+
       - name: 装 xcodegen
         run: brew install xcodegen
 
@@ -62,16 +94,26 @@ jobs:
           IPA=Mihomo-JH.Y-troll.ipa
           test -f "$IPA" || { echo "没生成 ipa"; exit 1; }
           ls -lh "$IPA"
-          unzip -l "$IPA" | head -20
-          # 关键：扩展二进制的权限里必须有 networkextension，否则装上不能用
           rm -rf /tmp/chk && mkdir -p /tmp/chk
           unzip -q "$IPA" -d /tmp/chk
-          APPEX="/tmp/chk/Payload/MihomoJHY.app/PlugIns/PacketTunnel.appex"
+          APP="/tmp/chk/Payload/MihomoJHY.app"
+          APPEX="$APP/PlugIns/PacketTunnel.appex"
           test -d "$APPEX" || { echo "扩展没打进包"; exit 1; }
+
+          echo "--- 可执行文件 ---"
+          file "$APP/MihomoJHY" "$APPEX/PacketTunnel"
+
+          echo "--- 扩展依赖里有没有内核符号 ---"
+          if nm -gU "$APPEX/PacketTunnel" 2>/dev/null | grep -qi "Mihomo"; then
+            echo "已链入内核"
+          else
+            echo "注意：二进制里没找到 Mihomo 符号（骨架模式或静态符号被裁）"
+          fi
+
           echo "--- PacketTunnel.appex 权限 ---"
           codesign -d --entitlements :- "$APPEX"
           echo "--- 主 App 权限 ---"
-          codesign -d --entitlements :- "/tmp/chk/Payload/MihomoJHY.app"
+          codesign -d --entitlements :- "$APP"
 
       - name: 上传 ipa
         uses: actions/upload-artifact@v4

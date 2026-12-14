@@ -17,6 +17,8 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_BITCODE: NO
+    # gomobile bind 出来的是静态 framework，链接时必须带 -ObjC，否则 ObjC 类不会被加载
+    OTHER_LDFLAGS: "$(inherited) -ObjC"
 
 targets:
   # ---------------- 主 App ----------------
@@ -37,9 +39,11 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: PacketTunnel
-      # 内核框架不在这里声明：Frameworks/Mihomo.xcframework 不存在时，
-      # 即使写 optional: true，Xcode 也会报 "There is no XCFramework found"。
-      # 编好内核后在 Xcode 里手动加（两个 target 都加，Do Not Embed），见 docs/02。
+      # 内核框架由 CI 注入：Frameworks/Mihomo.xcframework 不存在时不能写在这里，
+      # 否则 Xcode 报 "There is no XCFramework found"（optional: true 也不豁免）。
+      # 本地要在 Xcode 里手加时，见 docs/02-内核集成.md。
+      # CORE_BEGIN
+      # CORE_END
 
   # ---------------- 隧道扩展 ----------------
   PacketTunnel:
@@ -54,4 +58,7 @@ targets:
         INFOPLIST_FILE: PacketTunnel/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: PacketTunnel/PacketTunnel.entitlements
-    # 内核框架同上，编好后在 Xcode 里手动加
+    dependencies:
+      # 内核框架同上
+      # CORE_BEGIN
+      # CORE_END

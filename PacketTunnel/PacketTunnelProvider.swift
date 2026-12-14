@@ -31,10 +31,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
 
             #if canImport(Mihomo)
-            // gomobile 生成的是 ObjC 类方法，Swift 里就是 Mihomo.startTun(fd:configPath:logPath:)
-            // 第一次编完内核后，Xcode 的补全可能把签名写成 Int32/Int，按提示改一下即可
+            // gomobile 生成的类名就是 Go 包名的大写形式（包 mihomo → 类 Mihomo）
+            // 工作目录必须指到共享目录，否则 geoip.dat / geosite.dat 找不到
+            Mihomo.setHomeDir(AppGroup.activeDir.path)
             do {
-                try Mihomo.startTun(fd: fd, configPath: configPath, logPath: AppGroup.logURL.path)
+                try Mihomo.startTun(fd, configPath: configPath, logPath: AppGroup.logURL.path)
                 completionHandler(nil)
             } catch {
                 self.finish(completionHandler, error: "内核启动失败：\(error.localizedDescription)")
@@ -56,7 +57,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     // MARK: - 网络参数
 
-    /// 和 mihomo 默认 TUN 一致：172.19.0.1/30、MTU 9000；DNS 也指向内核自己监听的地址
+    /// 必须和内核里的 tun 参数一致：地址 172.19.0.2/30、MTU 1500
+    /// （MTU 别再写 9000，iOS 上大 MTU 会让分片异常；Go 侧已固定 1500）
     private func makeNetworkSettings() -> NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "172.19.0.1")
 
@@ -64,9 +66,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         ipv4.includedRoutes = [NEIPv4Route.default()]
         settings.ipv4Settings = ipv4
 
-        // 内核的 DNS 监听端口；mihomo 默认 dns.listen 是 0.0.0.0:1053，这里按它在 TUN 地址上应答
+        // DNS 指向 tun 内的地址，内核用 dns-hijack any:53 接管所有查询
         settings.dnsSettings = NEDNSSettings(servers: ["172.19.0.1"])
-        settings.mtu = 9000
+        settings.mtu = 1500
         return settings
     }
 

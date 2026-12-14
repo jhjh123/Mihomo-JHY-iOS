@@ -9,5 +9,8 @@ DerivedData/
 Frameworks/*.xcframework/
 Frameworks/*.framework/
 
+# 临时克隆的内核源码（build-core.sh 自己下）
+scripts/mihomo-src
+
 # 系统垃圾
 .DS_Store

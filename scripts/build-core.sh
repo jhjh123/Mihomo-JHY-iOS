@@ -1,56 +1,58 @@
 #!/bin/bash
-# 在 macOS 上把 mihomo 编成 iOS 可用的 Mihomo.xcframework
-# 产物放工程根的 Frameworks/Mihomo.xcframework，Xcode 里就能 import Mihomo
+# 把 mihomo 编成 iOS 可用的 Mihomo.xcframework（真内核，不是骨架）
 #
-# 前提：
-#   1) macOS + Xcode 命令行工具（xcode-select --install）
-#   2) Go 1.22+（brew install go）
-#   3) 已克隆 mihomo 源码：git clone https://github.com/MetaCubeX/mihomo.git ~/mihomo
+# 产物：Frameworks/Mihomo.xcframework，两个 target 都链接它
+# 用法：
+#   bash scripts/build-core.sh              # 自动克隆 mihomo 到 scripts/mihomo-src
+#   bash scripts/build-core.sh ~/mihomo     # 用已有的源码目录
 #
-# 用法：bash scripts/build-core.sh ~/mihomo
+# 为什么固定在 v1.19.35：这个 tag 的 tun 配置里已经有 file-descriptor 字段
+# （listener/config/tun.go），不用给内核打补丁就能接管扩展给的 utun。
+#
+# 注意：mihomo 仓库的默认分支 main 已经不是内核源码了，必须用 tag 或 Alpha 分支。
 set -euo pipefail
 
-MIHOMO_DIR="${1:-$HOME/mihomo}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/Frameworks/Mihomo.xcframework"
 WRAP="$ROOT/scripts/mihomo-ios"
+OUT="$ROOT/Frameworks/Mihomo.xcframework"
+SRC="${1:-$ROOT/scripts/mihomo-src}"
+REF="${MIHOMO_REF:-v1.19.35}"
 
-if [ ! -d "$MIHOMO_DIR" ]; then
-  echo "找不到 mihomo 源码目录：$MIHOMO_DIR" >&2
-  exit 1
+echo "== 1/5 准备 mihomo 源码（$REF）=="
+if [ ! -d "$SRC/.git" ]; then
+  git clone --depth 1 --branch "$REF" https://github.com/MetaCubeX/mihomo.git "$SRC"
+else
+  echo "复用已有源码：$SRC"
 fi
-if ! command -v go >/dev/null 2>&1; then
-  echo "没装 Go，先 brew install go" >&2
-  exit 1
-fi
+echo -n "源码版本："; git -C "$SRC" describe --tags --always
 
-echo "== 1/4 安装 gomobile =="
-go install golang.org/x/mobile/cmd/gomobile@latest
-export PATH="$(go env GOPATH)/bin:$PATH"
+echo "== 2/5 安装 gomobile =="
+if ! command -v gomobile >/dev/null 2>&1; then
+  go install golang.org/x/mobile/cmd/gomobile@latest
+  export PATH="$(go env GOPATH)/bin:$PATH"
+fi
 gomobile init
 
-echo "== 2/4 让包装包指向本地 mihomo 源码 =="
+echo "== 3/5 包装包指向本地源码 =="
 cd "$WRAP"
-# 用 replace 指到本地源码：不用改 go.mod 里的版本号，也不依赖网络代理
-if ! grep -q 'replace github.com/metacubex/mihomo' go.mod 2>/dev/null; then
-  go mod edit -replace "github.com/metacubex/mihomo=$MIHOMO_DIR"
-fi
-GOFLAGS=-mod=mod go mod tidy || true
+# 路径用相对 lib 形式，任何机器上都能复现
+REL_SRC="$(python3 -c "import os,sys;print(os.path.relpath(sys.argv[1], sys.argv[2]))" "$SRC" "$WRAP")"
+go mod edit -replace "github.com/metacubex/mihomo=$REL_SRC"
+GOFLAGS=-mod=mod go mod tidy
 
-echo "== 3/4 gomobile bind -> xcframework =="
+echo "== 4/5 gomobile bind -> xcframework =="
 rm -rf "$OUT"
-# -target=ios 只出 arm64（真机）；要模拟器再加 -target=ios,iossimulator
-gomobile bind -target=ios -o "$OUT" .
+# with_gvisor 是 mihomo 官方 Makefile 里的构建标签，tun 的 gvisor 栈要靠它
+gomobile bind -target=ios -tags with_gvisor -o "$OUT" .
 
-echo "== 4/4 完成 =="
+echo "== 5/5 完成 =="
 ls -la "$OUT"
+du -sh "$OUT"
 cat <<'TIP'
 
-接下来在 Mac 上：
-  1) xcodegen generate           # 生成 MihomoJHY.xcodeproj
-  2) open MihomoJHY.xcodeproj    # 填好 DEVELOPMENT_TEAM
-  3) 选真机 → Run → 首次会提示「不受信任的开发者」，去 设置→通用→VPN与设备管理 里信任
+下一步：
+  1) python3 scripts/core/inject-framework.py   # 把框架写进 project.yml
+  2) xcodegen generate
+  3) bash scripts/trollstore/make-ipa.sh --sign
 
-如果 gomobile bind 报 mihomo 内部包不可导入，说明包装层要跟着 mihomo 版本调，
-见 docs/02-内核集成.md 里的「包装层要改哪几行」。
 TIP
