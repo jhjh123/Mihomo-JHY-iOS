@@ -17,8 +17,10 @@ on:
 
 jobs:
   build:
-    # macos-14 = Apple Silicon + Xcode 15，够编 iOS 15+ 的工程
-    runs-on: macos-14
+    # 必须用 macos-latest：macos-14（Sonoma / Xcode 15）已退役，
+    # 指定它会导致 job 被系统瞬间取消（1 秒、0 个 step、日志为空）。
+    # 实测 macos-latest = macOS 26.7.3 + Xcode 26.6。
+    runs-on: macos-latest
     timeout-minutes: 30
 
     steps:
