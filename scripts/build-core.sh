@@ -39,6 +39,9 @@ cd "$WRAP"
 REL_SRC="$(python3 -c "import os,sys;print(os.path.relpath(sys.argv[1], sys.argv[2]))" "$SRC" "$WRAP")"
 go mod edit -replace "github.com/metacubex/mihomo=$REL_SRC"
 GOFLAGS=-mod=mod go mod tidy
+# gomobile bind 要求当前模块里就有 golang.org/x/mobile，否则报
+# "gomobile bind requires golang.org/x/mobile in the current module"
+GOFLAGS=-mod=mod go get golang.org/x/mobile/bind@latest
 
 echo "== 4/5 gomobile bind -> xcframework =="
 rm -rf "$OUT"
