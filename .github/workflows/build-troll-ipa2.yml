@@ -1,0 +1,125 @@
+# 在 GitHub Actions 的 macOS runner 上编出巨魔版 ipa —— 你本地不需要任何 Mac
+#
+# 这一版是「真内核」：先 gomobile bind 把 mihomo 编成 Mihomo.xcframework，
+# 再把它注入工程，最后才编译 App。整条链跑通后 ipa 里的内核会真的接管流量。
+#
+# 用法：
+#   1) 仓库 → Actions → 左侧 build-troll-ipa → Run workflow
+#   2) 跑完在页面底部 Artifacts 下载 Mihomo-JH.Y-troll-ipa（zip，里面是 ipa）
+#   也可以直接跑 scripts/github-publish.sh，它会代你触发并下载
+name: build-troll-ipa2
+
+on:
+  # 只保留手动触发：私有仓库上 push 触发会排队卡住（Free 套餐拿不到 macOS runner）
+  workflow_dispatch:
+    inputs:
+      with_core:
+        description: "编译真内核（关掉则只编骨架，用于排查界面问题）"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    # 实测（2026-12-15）：
+    #   macos-14   → 秒被取消（1 秒、0 step、日志为空），标签已退役
+    #   macos-latest / macos-13 → 长时间 queued 拿不到 runner
+    #   macos-15   → 正常，macOS 15.8.3（同仓库探针 20 秒跑完）
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 定位工程目录
+        id: loc
+        run: |
+          # 支持两种布局：仓库根就是工程，或者工程在 ios-skeleton/ 子目录里
+          if [ -f ios-skeleton/project.yml ]; then
+            echo "dir=ios-skeleton" >> "$GITHUB_OUTPUT"
+          elif [ -f project.yml ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            echo "找不到 project.yml" >&2
+            exit 1
+          fi
+
+      - name: 看环境（出问题时先看这段）
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: 装 Go
+        if: ${{ inputs.with_core }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+
+      # 这一步是整条链里最慢的（拉 mihomo 依赖 + 交叉编译），首次约 5–10 分钟
+      - name: 编内核 mihomo v1.19.35
+        if: ${{ inputs.with_core }}
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          set -e
+          bash scripts/build-core.sh
+          test -d Frameworks/Mihomo.xcframework || { echo "内核没编出来"; exit 1; }
+          du -sh Frameworks/Mihomo.xcframework
+          ls Frameworks/Mihomo.xcframework
+
+      - name: 把内核注入工程
+        if: ${{ inputs.with_core }}
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          python3 scripts/core/inject-framework.py
+          # 注入后必须真的出现在 project.yml 里，否则等于白编
+          grep -q "Mihomo.xcframework" project.yml || { echo "注入失败"; exit 1; }
+          grep -n "CORE_BEGIN" -A2 project.yml
+
+      - name: 装 xcodegen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: xcodegen generate
+
+      - name: 编译 + ad-hoc 签名 + 打包 ipa
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: bash scripts/trollstore/make-ipa.sh --sign
+
+      - name: 自检产物
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          set -e
+          IPA=Mihomo-JH.Y-troll.ipa
+          test -f "$IPA" || { echo "没生成 ipa"; exit 1; }
+          ls -lh "$IPA"
+          rm -rf /tmp/chk && mkdir -p /tmp/chk
+          unzip -q "$IPA" -d /tmp/chk
+          APP="/tmp/chk/Payload/MihomoJHY.app"
+          APPEX="$APP/PlugIns/PacketTunnel.appex"
+          test -d "$APPEX" || { echo "扩展没打进包"; exit 1; }
+
+          echo "--- 可执行文件 ---"
+          file "$APP/MihomoJHY" "$APPEX/PacketTunnel"
+
+          echo "--- 扩展依赖里有没有内核符号 ---"
+          if nm -gU "$APPEX/PacketTunnel" 2>/dev/null | grep -qi "Mihomo"; then
+            echo "已链入内核"
+          else
+            echo "注意：二进制里没找到 Mihomo 符号（骨架模式或静态符号被裁）"
+          fi
+
+          echo "--- PacketTunnel.appex 权限 ---"
+          codesign -d --entitlements :- "$APPEX"
+          echo "--- 主 App 权限 ---"
+          codesign -d --entitlements :- "$APP"
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mihomo-JH.Y-troll-ipa
+          path: ${{ steps.loc.outputs.dir }}/Mihomo-JH.Y-troll.ipa
+          if-no-files-found: error
+          retention-days: 30
