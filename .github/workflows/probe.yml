@@ -1,6 +1,10 @@
 name: probe-labels
 on: workflow_dispatch
 jobs:
+  u:
+    runs-on: ubuntu-latest
+    steps:
+      - run: uname -a
   m13:
     runs-on: macos-13
     steps:
