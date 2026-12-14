@@ -41,7 +41,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             #else
             // 还没编内核：直接返回成功，方便确认"装得上、连得上、能停"
-            AppGroup.writeLastError("【骨架模式】内核未编译进工程，隧道已建立但不转发流量。按 docs/02-内核集成.md 编 Mihomo.xcframework 后重编。")
+            ConfigStore.writeLastError("【骨架模式】内核未编译进工程，隧道已建立但不转发流量。按 docs/02-内核集成.md 编 Mihomo.xcframework 后重编。")
             completionHandler(nil)
             #endif
         }
@@ -72,9 +72,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// 取 utun 的 fd：packetFlow 的私有 KVC 属性，自用可行，上架 App Store 会被拒
     private func tunnelFileDescriptor() -> Int32? {
-        let selector = Selector(("socket.fileDescriptor"))
+        // 用 NSSelectorFromString 而不是 Selector("字面量")：后者会触发
+        // "string literal is not a valid Objective-C selector" 警告
+        let key = "socket.fileDescriptor"
+        let selector = NSSelectorFromString(key)
         guard packetFlow.responds(to: selector),
-              let number = packetFlow.value(forKeyPath: "socket.fileDescriptor") as? NSNumber,
+              let number = packetFlow.value(forKeyPath: key) as? NSNumber,
               number.int32Value >= 0 else {
             return nil
         }
@@ -89,7 +92,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func finish(_ handler: @escaping (Error?) -> Void, error: String) {
-        AppGroup.writeLastError(error)
+        ConfigStore.writeLastError(error)
         handler(NSError(domain: "MihomoJHY.PacketTunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: error]))
     }
 }
