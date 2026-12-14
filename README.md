@@ -1,4 +1,4 @@
-# Mihomo-JH.Y · iOS 客户端工程骨架 v0.3（巨魔路线 + 云上编译）
+# Mihomo-JH.Y · iOS 客户端工程骨架 v0.4（巨魔路线 + 云上编译 + 一键发布）
 
 Windows 版 2.6 现在是 WinForms + mihomo 子进程。iOS 不允许起子进程，也不允许自己建虚拟网卡，
 所以 iOS 版的结构只能是这样：
@@ -22,9 +22,16 @@ xcodegen generate
 bash scripts/trollstore/make-ipa.sh --sign    # 不做 Apple 签名编译 + ad-hoc 塞 entitlements → Mihomo-JH.Y-troll.ipa
 ```
 
-**没有 Mac 也行**：把本目录推到 GitHub，仓库里 Actions → `build-troll-ipa` → Run workflow，
-几分钟后下载 artifact 就是 ipa（macOS runner 是台真 Mac，公开仓库免费）。
-见 `docs/05-无Mac编译.md`；那条 workflow 还会自检扩展权限里有没有 `networkextension`，没有就让构建失败。
+**没有 Mac 也行**：本目录已经是一个初始化好的 git 仓库（28 个文件、1 个提交），
+
+```bash
+export GITHUB_TOKEN=ghp_xxx                      # classic token 勾 repo + workflow
+bash scripts/github-publish.sh                   # 建私有仓库 → 推送 → 触发 → 下载 ipa
+```
+
+脚本会在最后把 `Mihomo-JH.Y-troll.ipa` 落到工程根目录；不想用脚本就手工推上去，
+仓库里 Actions → `build-troll-ipa` → Run workflow 也一样。见 `docs/05-无Mac编译.md`。
+那条 workflow 会自检扩展权限里有没有 `networkextension`，没有就让构建失败。
 
 装进巨魔后看 App 里「**配置目录**」那栏：显示「共享：是」就说明主 App 和扩展能交换配置，
 显示「否」就换 `--min` 之外的另一份 entitlements 重签。细节全在 `docs/04-巨魔安装.md`。
@@ -55,6 +62,7 @@ ios-skeleton/
 │   └── PacketTunnel.entitlements     networkextension + App Group
 ├── Shared/AppGroup.swift             共享目录三级探测 + 配置读写 + 日志尾部（两个 target 共用）
 ├── .github/workflows/build-troll-ipa.yml   云端 macOS 一键出 ipa（无需本地 Mac）
+├── scripts/github-publish.sh               一条龙：建仓库 → 推 → 触发 → 下载 ipa
 ├── scripts/
 │   ├── build-core.sh                 在 Mac 上 gomobile bind → Mihomo.xcframework
 │   ├── trollstore/
@@ -107,7 +115,9 @@ Xcode 里填好 Team，选真机 Run。第一次点「启动」允许 VPN 权限
 
 - 4 份 `Info.plist`/`.entitlements` + 2 份巨魔 entitlements 都能被 `plistlib` 解析，键名与 Apple/巨魔约定一致；
 - `project.yml` 能被 `yaml` 解析，target 依赖闭合（App→PacketTunnel、App→framework）；
-- 三个脚本 `bash -n` 通过；`.github/workflows/build-troll-ipa.yml` 可被 `yaml` 解析（7 个 step）；
+- 四个脚本 `bash -n` 通过；`.github/workflows/build-troll-ipa.yml` 可被 `yaml` 解析（8 个 step）；
+- `scripts/github-publish.sh` 的三条失败分支实测：无 token → 提示并退出 1；假 token → 被 GitHub 401 拒后退出 1；非法参数 → 退出 2（说明到 API 的链路是通的）；
+- 本目录已是 git 仓库，28 个文件已提交，`git status` 干净；
 - Go 包装层 `GOOS=darwin GOARCH=arm64 go build` 通过；
 - 跨文件常量一致：App Group、扩展 bundle id、TUN 地址/网关/MTU/DNS；
 - zip 用 verifier 校验过格式与必含条目。
@@ -122,7 +132,7 @@ Xcode 里填好 Team，选真机 Run。第一次点「启动」允许 VPN 权限
 
 ## 下一步
 
-1. 没 Mac 的：`docs/05` 推 GitHub 跑 Actions，下载 ipa；
+1. 没 Mac 的：`docs/05` 一条脚本跑完 GitHub Actions，直接拿到 ipa；
 2. 有 Mac 的：`docs/04` 第一节确认系统版本 → `make-ipa.sh --sign` → 装机 → 看「配置目录」栏是否「共享：是」；
 3. 有付费账号：`docs/01` 走正常签名；
 4. 装成功后，按 `docs/02` 的「验证顺序」四步接内核，每步单独确认，不要一次全改。

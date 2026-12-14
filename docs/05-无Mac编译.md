@@ -24,20 +24,42 @@
 
 这是唯一「不用买设备、不用信用卡、不用自己搭虚拟机」的路。macOS runner 就是一台真 Mac（Apple Silicon + Xcode 15）。
 
-流程：
+### 方式 A：一条脚本跑完（推荐）
+
+本目录已经是初始化好的 git 仓库（28 个文件已提交），只差一个 token：
 
 ```bash
-# 1) 在 GitHub 建一个仓库（私有也行）
-# 2) 把 ios-skeleton 里的内容作为仓库根目录推上去
 cd ios-skeleton
-git init && git add . && git commit -m "ios skeleton v0.3"
+export GITHUB_TOKEN=ghp_xxxxxxxx        # 或 printf '%s' 'ghp_xxx' > ~/.gh_token
+bash scripts/github-publish.sh          # 默认建私有仓库 Mihomo-JHY-iOS
+# bash scripts/github-publish.sh --public --repo 别的名字
+```
+
+脚本按顺序做七件事：确认身份 → 建仓库（已存在就跳过）→ `git push` →
+触发 `build-troll-ipa` → 每 15 秒查一次状态（最多 10 分钟）→ 失败时打印每个 step 的结论 → 下载 artifact 并把
+`Mihomo-JH.Y-troll.ipa` 落到工程根目录，最后打一行 SHA-256。
+
+两个安全细节：token 只从 `GITHUB_TOKEN` 或 `~/.gh_token` 读，**不放命令行参数**（避免进 shell 历史）；
+推送时用一次性的 `http.extraheader`，**不写进 `.git/config`**，所以推完仓库里查不到 token。
+
+token 权限：
+
+| 类型 | 怎么建 | 需要的权限 |
+| --- | --- | --- |
+| classic（省事） | Settings → Developer settings → Tokens (classic) | 勾 `repo` + `workflow` |
+| fine-grained（更安全） | 先手动建空私有仓库，再生成 token | Repository access 只选该仓库；Contents / Actions / Workflows 都 Read and write |
+
+### 方式 B：手工推
+
+```bash
+cd ios-skeleton
 git remote add origin https://github.com/<你>/<仓库>.git
 git push -u origin main
 ```
 
-3）网页上：仓库 → **Actions** → 左侧 **build-troll-ipa** → 右侧 **Run workflow** → 绿色按钮；
-4）等 3–6 分钟，页面底部 **Artifacts** 下载 `Mihomo-JH.Y-troll-ipa`，解压得到 `Mihomo-JH.Y-troll.ipa`；
-5）把 ipa 传手机 → 巨魔 → Install IPA File。
+然后网页上：仓库 → **Actions** → 左侧 **build-troll-ipa** → **Run workflow**；
+等 3–6 分钟，页面底部 **Artifacts** 下载 `Mihomo-JH.Y-troll-ipa`，解压得到 ipa；
+把 ipa 传手机 → 巨魔 → Install IPA File。
 
 workflow 文件已经写好：`.github/workflows/build-troll-ipa.yml`，它做四件事——
 装 xcodegen、生成工程、跑 `make-ipa.sh --sign`、**自检扩展权限里有没有 `networkextension`**，
