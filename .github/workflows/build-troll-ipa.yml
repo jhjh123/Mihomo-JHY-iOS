@@ -20,10 +20,11 @@ on:
 
 jobs:
   build:
-    # 必须用 macos-latest：macos-14（Sonoma / Xcode 15）已退役，
-    # 指定它会导致 job 被系统瞬间取消（1 秒、0 个 step、日志为空）。
-    # 实测 macos-latest = macOS 26.7.3 + Xcode 26.6。
-    runs-on: macos-latest
+    # 实测（2026-12-15）：
+    #   macos-14   → 秒被取消（1 秒、0 step、日志为空），标签已退役
+    #   macos-latest / macos-13 → 长时间 queued 拿不到 runner
+    #   macos-15   → 正常，macOS 15.8.3（同仓库探针 20 秒跑完）
+    runs-on: macos-15
     timeout-minutes: 60
 
     steps:
