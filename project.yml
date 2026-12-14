@@ -37,10 +37,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: PacketTunnel
-      # 内核编好后把这个目录放进工程；没有它也能编（代码里有 canImport 保护）
-      - framework: Frameworks/Mihomo.xcframework
-        embed: true
-        optional: true
+      # 内核框架不在这里声明：Frameworks/Mihomo.xcframework 不存在时，
+      # 即使写 optional: true，Xcode 也会报 "There is no XCFramework found"。
+      # 编好内核后在 Xcode 里手动加（两个 target 都加，Do Not Embed），见 docs/02。
 
   # ---------------- 隧道扩展 ----------------
   PacketTunnel:
@@ -55,7 +54,4 @@ targets:
         INFOPLIST_FILE: PacketTunnel/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: PacketTunnel/PacketTunnel.entitlements
-    dependencies:
-      - framework: Frameworks/Mihomo.xcframework
-        embed: false
-        optional: true
+    # 内核框架同上，编好后在 Xcode 里手动加
