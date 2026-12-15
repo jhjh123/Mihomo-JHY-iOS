@@ -72,8 +72,10 @@ jobs:
         run: |
           python3 scripts/core/inject-framework.py
           # 注入后必须真的出现在 project.yml 里，否则等于白编
-          grep -q "Mihomo.xcframework" project.yml || { echo "注入失败"; exit 1; }
-          grep -n "CORE_BEGIN" -A2 project.yml
+          grep -q -- "- framework: Frameworks/Mihomo.xcframework" project.yml || { echo "注入失败"; exit 1; }
+          echo "注入处数：$(grep -c -- '- framework: Frameworks/Mihomo.xcframework' project.yml)"
+          grep -n "CORE_ITEM_BEGIN" -A3 project.yml
+          grep -n "CORE_BLOCK_BEGIN" -A4 project.yml
 
       # 不用 brew：这台 Intel runner 上 `brew install xcodegen` 要从源码编，
       # 实测花了 5 分钟（还会报 Tier 3 警告）。直接拿官方 release 的二进制，几秒钟。
