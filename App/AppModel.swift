@@ -217,9 +217,9 @@ final class AppModel: ObservableObject {
             snap.sizeText = String(format: "%.1f KB", Double(bytes) / 1024.0)
         }
 
-        // 体积闸门：过大的配置只解析前 maxParseBytes 字节，界面照样能用
+        // 体积闸门：过大的配置只解析前 kMaxParseBytes 字节，界面照样能用
         var body = text
-        if bytes > maxParseBytes {
+        if bytes > kMaxParseBytes {
             body = String(text.prefix(kMaxParseBytes))
         }
 
