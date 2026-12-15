@@ -47,6 +47,11 @@ struct HomeView: View {
                 InfoRow(theme: t, key: "策略组", value: "\(model.groupCount) 个")
                 InfoRow(theme: t, key: "规则", value: "\(model.ruleCount) 条")
                 InfoRow(theme: t, key: "配置体积", value: model.configSizeText)
+                if !model.configNote.isEmpty {
+                    Text(model.configNote)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
                 if model.proxyCount == 0 {
                     Text("还没有配置：去「配置」页填订阅地址，或直接粘贴一份 mihomo yaml")
                         .font(.caption)
@@ -70,6 +75,5 @@ struct HomeView: View {
                     .padding(.bottom, 8)
             }
         }
-        .onAppear { model.reload() }
     }
 }

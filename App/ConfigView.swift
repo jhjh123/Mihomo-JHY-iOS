@@ -85,12 +85,16 @@ struct ConfigView: View {
                 InfoRow(theme: t, key: "文件", value: "config.yaml")
                 InfoRow(theme: t, key: "位置", value: AppGroup.isShared ? "App Group 共享目录" : "进程私有目录（扩展读不到）")
                 InfoRow(theme: t, key: "大小", value: model.configSizeText)
+                if !model.configNote.isEmpty {
+                    Text(model.configNote)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
             }
 
             if !model.message.isEmpty {
                 Text(model.message).font(.caption).foregroundColor(t.subtext)
             }
         }
-        .onAppear { model.reload() }
     }
 }

@@ -108,6 +108,5 @@ struct RulesView: View {
                 Text(model.message).font(.caption).foregroundColor(t.subtext)
             }
         }
-        .onAppear { model.reload() }
     }
 }

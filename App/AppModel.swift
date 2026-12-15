@@ -50,6 +50,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var ruleCount: Int = 0
     /// 配置体积（人读的写法）
     @Published private(set) var configSizeText: String = "空"
+    /// 配置形态提示（例如粘贴进来的是 base64 订阅串，不是 yaml）
+    @Published private(set) var configNote: String = ""
 
     /// 解析代际：连着改配置时，只让最后一次解析的结果落地
     private var parseGeneration: UInt64 = 0
@@ -126,6 +128,7 @@ final class AppModel: ObservableObject {
         groupCount = s.groupCount
         ruleCount = s.ruleCount
         configSizeText = s.sizeText
+        configNote = s.note
     }
 
     // MARK: - 规则编辑
@@ -201,6 +204,7 @@ final class AppModel: ObservableObject {
         var groupCount: Int = 0
         var ruleCount: Int = 0
         var sizeText: String = "空"
+        var note: String = ""
     }
 
     /// 一次性把界面要用的派生值全算出来
@@ -215,6 +219,14 @@ final class AppModel: ObservableObject {
             snap.sizeText = "\(bytes) B"
         } else {
             snap.sizeText = String(format: "%.1f KB", Double(bytes) / 1024.0)
+        }
+
+        // 形态闸门：整份内容只有一行且很长 —— 那是 base64 订阅串或 JSON，
+        // 不是 yaml。直接不解析，避免把几 MB 的单行字符串喂进字符串处理
+        let lineCount = text.reduce(into: 1) { acc, ch in if ch == "\n" { acc += 1 } }
+        if lineCount <= 1 && bytes > 2048 {
+            snap.note = "内容看起来像 base64 订阅串（整份只有 1 行），不是 yaml，已跳过规则解析"
+            return snap
         }
 
         // 体积闸门：过大的配置只解析前 kMaxParseBytes 字节，界面照样能用
@@ -234,7 +246,7 @@ final class AppModel: ObservableObject {
         var out: [String] = []
         out.reserveCapacity(min(ruleLines.count, 4096))
         for line in ruleLines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = safeTrim(line)
             guard trimmed.hasPrefix("- ") else { continue }
             out.append(String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespaces))
         }
@@ -257,6 +269,16 @@ final class AppModel: ObservableObject {
         return out
     }
 
+    /// 防御性 trim：空串短路；超长串先截断再 trim。
+    /// 崩溃栈里出问题的正是 trimmingCharacters 内部实现，所以统一从这里走
+    nonisolated static func safeTrim(_ raw: String) -> String {
+        if raw.isEmpty { return "" }
+        if raw.count > kMaxLineLength {
+            return String(raw.prefix(kMaxLineLength)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// 取某个顶级键下面的行（直到下一个顶级键）
     nonisolated static func sectionLines(of key: String, in lines: [String]) -> [String] {
         guard let start = sectionStartIndex(of: key, in: lines) else { return [] }
@@ -265,7 +287,7 @@ final class AppModel: ObservableObject {
         var i = start + 1
         while i < lines.count {
             let line = lines[i]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = safeTrim(line)
             // 顶级键（不缩进、不是列表项、不是注释）出现就意味着上一段结束
             if !trimmed.isEmpty, !line.hasPrefix(" "), !line.hasPrefix("-"), !line.hasPrefix("#") {
                 break
@@ -279,7 +301,7 @@ final class AppModel: ObservableObject {
     /// 找顶级键 `key:` 的行号（必须顶格，避免匹配到缩进里的同名键）
     nonisolated static func sectionStartIndex(of key: String, in lines: [String]) -> Int? {
         for (i, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = safeTrim(line)
             if trimmed == "\(key):" || trimmed.hasPrefix("\(key): ") {
                 return i
             }
@@ -290,7 +312,7 @@ final class AppModel: ObservableObject {
     nonisolated static func countEntries(in lines: [String], matching prefixes: [String]) -> Int {
         var n = 0
         for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = safeTrim(line)
             for p in prefixes where trimmed.hasPrefix(p) {
                 n += 1
                 break
