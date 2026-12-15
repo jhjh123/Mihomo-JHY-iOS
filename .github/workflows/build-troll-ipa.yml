@@ -20,11 +20,12 @@ on:
 
 jobs:
   build:
-    # 实测（2026-12-15）：
-    #   macos-14   → 秒被取消（1 秒、0 step、日志为空），标签已退役
-    #   macos-latest / macos-13 → 长时间 queued 拿不到 runner
-    #   macos-15   → 正常，macOS 15.8.3（同仓库探针 20 秒跑完）
-    runs-on: macos-15
+    # 实测（2026-12-15 08:30）四个标签同时探针：
+    #   macos-15-intel → 秒级派到机器（一直在用的是它）
+    #   macos-15 / macos-26 → 长时间 queued
+    #   macos-14-large  → 直接 cancelled（标签不存在/无权限）
+    # Intel 机器编 iOS arm64 没问题：产物架构由 -sdk iphoneos 决定，跟宿主无关
+    runs-on: macos-15-intel
     timeout-minutes: 60
 
     steps:
