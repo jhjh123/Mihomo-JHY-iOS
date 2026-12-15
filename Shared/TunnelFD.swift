@@ -74,8 +74,8 @@ enum TunnelFD {
         for fd in Int32(3)..<Int32(1024) {
             var st = Darwin.stat()
             guard fstat(fd, &st) == 0 else { continue }
-            // 必须是 socket（st_mode 在 Darwin 上是 mode_t / UInt16，先转 Int32 再比）
-            guard (Int32(st.st_mode) & S_IFMT) == S_IFSOCK else { continue }
+            // st_mode 与 S_IFMT 在这套 SDK 里都是 UInt16，直接比，别强转
+            guard (st.st_mode & S_IFMT) == S_IFSOCK else { continue }
 
             var domain: Int32 = 0
             var len = socklen_t(MemoryLayout<Int32>.size)
