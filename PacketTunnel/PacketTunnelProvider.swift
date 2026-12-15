@@ -24,11 +24,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
 
-            // iOS 只给扩展一个 packetFlow，真正的 utun fd 藏在私有属性里
-            guard let fd = self.tunnelFileDescriptor() else {
-                self.finish(completionHandler, error: "拿不到 utun 文件描述符（系统版本或权限问题）")
+            // iOS 只给扩展一个 packetFlow，真正的 utun fd 藏在私有属性里。
+            // 取法有版本差异，交给 TunnelFD 多策略试，并把每一步记进 last-error.txt
+            guard let fd = TunnelFD.acquire(from: self.packetFlow) else {
+                self.finish(completionHandler, error: "拿不到 utun 文件描述符（诊断已写进 last-error.txt）")
                 return
             }
+            ConfigStore.writeLastError("取到 utun fd=\(fd)，准备启动内核")
 
             // 工作目录必须指到共享目录，否则 geoip.dat / geosite.dat 找不到
             KernelBridge.setHomeDir(AppGroup.activeDir.path)
@@ -71,20 +73,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         settings.dnsSettings = NEDNSSettings(servers: ["172.19.0.1"])
         settings.mtu = 1500
         return settings
-    }
-
-    /// 取 utun 的 fd：packetFlow 的私有 KVC 属性，自用可行，上架 App Store 会被拒
-    private func tunnelFileDescriptor() -> Int32? {
-        // 用 NSSelectorFromString 而不是 Selector("字面量")：后者会触发
-        // "string literal is not a valid Objective-C selector" 警告
-        let key = "socket.fileDescriptor"
-        let selector = NSSelectorFromString(key)
-        guard packetFlow.responds(to: selector),
-              let number = packetFlow.value(forKeyPath: key) as? NSNumber,
-              number.int32Value >= 0 else {
-            return nil
-        }
-        return number.int32Value
     }
 
     // MARK: - 工具
