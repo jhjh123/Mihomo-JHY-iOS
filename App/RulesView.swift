@@ -64,29 +64,38 @@ struct RulesView: View {
                         .font(.footnote)
                         .foregroundColor(t.subtext)
                 } else {
-                    ForEach(Array(model.rules.enumerated()), id: \.offset) { index, rule in
-                        HStack(alignment: .top) {
-                            Text("\(index + 1)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundColor(t.subtext)
-                                .frame(width: 22, alignment: .trailing)
-                            Text(rule)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundColor(t.text)
-                                .lineLimit(2)
-                            Spacer(minLength: 6)
-                            Button {
-                                model.removeRule(at: index)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
+                    // 只渲染前 200 条：规则上千条时一次性建视图会把 AttributeGraph 压爆
+                    let shown = Array(model.rules.prefix(200).enumerated())
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(shown, id: \.offset) { index, rule in
+                            HStack(alignment: .top) {
+                                Text("\(index + 1)")
+                                    .font(.caption2.monospacedDigit())
                                     .foregroundColor(t.subtext)
+                                    .frame(width: 22, alignment: .trailing)
+                                Text(rule)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundColor(t.text)
+                                    .lineLimit(2)
+                                Spacer(minLength: 6)
+                                Button {
+                                    model.removeRule(at: index)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(t.subtext)
+                                }
+                                .buttonStyle(BorderlessButtonStyle())
                             }
-                            .buttonStyle(BorderlessButtonStyle())
+                            .padding(.vertical, 3)
+                            if index < shown.count - 1 {
+                                Divider().opacity(0.3)
+                            }
                         }
-                        .padding(.vertical, 3)
-                        if index < model.rules.count - 1 {
-                            Divider().opacity(0.3)
-                        }
+                    }
+                    if model.rules.count > shown.count {
+                        Text("只显示前 \(shown.count) 条，共 \(model.rules.count) 条")
+                            .font(.caption2)
+                            .foregroundColor(t.subtext)
                     }
                 }
             }

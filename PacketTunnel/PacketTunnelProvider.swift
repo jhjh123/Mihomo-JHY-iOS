@@ -32,18 +32,22 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
             // 工作目录必须指到共享目录，否则 geoip.dat / geosite.dat 找不到
             KernelBridge.setHomeDir(AppGroup.activeDir.path)
-            if let why = KernelBridge.startTun(fd: fd,
-                                               configPath: configPath as String,
-                                               logPath: AppGroup.logURL.path as String) {
-                self.finish(completionHandler, error: "内核启动失败：\(why)")
-            } else {
-                completionHandler(nil)
+
+            // 内核初始化（读 yaml + 加载 geo + 起 gvisor 栈）可能好几秒，
+            // 放后台队列跑：放在扩展主线程上会被系统当卡死直接杀掉
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self else { return }
+                let why = KernelBridge.startTun(fd: fd,
+                                                configPath: configPath,
+                                                logPath: AppGroup.logURL.path)
+                DispatchQueue.main.async {
+                    if let why {
+                        self.finish(completionHandler, error: "内核启动失败：\(why)")
+                    } else {
+                        completionHandler(nil)
+                    }
+                }
             }
-            #if false
-            // 还没编内核：直接返回成功，方便确认"装得上、连得上、能停"
-            ConfigStore.writeLastError("【骨架模式】内核未编译进工程，隧道已建立但不转发流量。按 docs/02-内核集成.md 编 Mihomo.xcframework 后重编。")
-            completionHandler(nil)
-            #endif
         }
     }
 

@@ -67,6 +67,11 @@ struct ConfigView: View {
                             model.message = "已从共享目录重新读取"
                         }
                     }
+                    // 坏配置把界面拖死时的自救出口：直接删掉 config.yaml
+                    GhostButton(theme: t, title: "删除配置（清空 config.yaml）") {
+                        model.clearConfig()
+                        editing = false
+                    }
                 } else {
                     Text("\(model.proxyCount) 节点 · \(model.groupCount) 组 · \(model.ruleCount) 规则 · \(model.configSizeText)")
                         .font(.footnote)
