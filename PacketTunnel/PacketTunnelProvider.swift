@@ -30,17 +30,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
 
-            #if canImport(Mihomo)
-            // gomobile 生成的类名就是 Go 包名的大写形式（包 mihomo → 类 Mihomo）
             // 工作目录必须指到共享目录，否则 geoip.dat / geosite.dat 找不到
-            Mihomo.setHomeDir(AppGroup.activeDir.path)
-            do {
-                try Mihomo.startTun(fd, configPath: configPath, logPath: AppGroup.logURL.path)
+            KernelBridge.setHomeDir(AppGroup.activeDir.path)
+            if let why = KernelBridge.startTun(fd: fd,
+                                               configPath: configPath as String,
+                                               logPath: AppGroup.logURL.path as String) {
+                self.finish(completionHandler, error: "内核启动失败：\(why)")
+            } else {
                 completionHandler(nil)
-            } catch {
-                self.finish(completionHandler, error: "内核启动失败：\(error.localizedDescription)")
             }
-            #else
+            #if false
             // 还没编内核：直接返回成功，方便确认"装得上、连得上、能停"
             ConfigStore.writeLastError("【骨架模式】内核未编译进工程，隧道已建立但不转发流量。按 docs/02-内核集成.md 编 Mihomo.xcframework 后重编。")
             completionHandler(nil)
@@ -49,9 +48,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
-        #if canImport(Mihomo)
-        Mihomo.stopTun()
-        #endif
+        KernelBridge.stopTun()
         completionHandler()
     }
 
