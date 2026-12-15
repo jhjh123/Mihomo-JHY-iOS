@@ -57,6 +57,19 @@ jobs:
           go-version: "1.23"
           cache: false
 
+      # actions/cache 的保存发生在 job 末尾的 post 步骤：job 一失败就存不上，
+      # 所以前面几轮一次都没缓存成功。这里额外用 artifact 跨 run 复用（失败也照存）。
+      - name: 取上次编好的内核（跨 run）
+        id: corefetch
+        continue-on-error: true
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: build-troll-ipa.yml
+          name: mihomo-core
+          path: ${{ steps.loc.outputs.dir }}/Frameworks
+          if_no_artifact_found: ignore
+          search_artifacts: true
+
       # 内核编一次 14 分钟，重跑时没必要再来一遍：按 mihomo 版本 + 包装层源码做 key
       - name: 恢复内核缓存
         id: corecache
@@ -74,6 +87,17 @@ jobs:
           test -d Frameworks/Mihomo.xcframework || { echo "内核没编出来"; exit 1; }
           du -sh Frameworks/Mihomo.xcframework
           ls Frameworks/Mihomo.xcframework
+
+      # 内核产物 476MB，压不压都慢，直接不压缩上传；给下次 run 复用
+      - name: 存内核（跨 run 复用）
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: mihomo-core
+          path: ${{ steps.loc.outputs.dir }}/Frameworks
+          retention-days: 3
+          compression-level: 0
 
       - name: 把内核注入工程
         working-directory: ${{ steps.loc.outputs.dir }}

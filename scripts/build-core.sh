@@ -52,8 +52,12 @@ GOFLAGS=-mod=mod go get golang.org/x/mobile/bind@latest
 
 echo "== 4/5 gomobile bind -> xcframework =="
 rm -rf "$OUT"
-# with_gvisor 是 mihomo 官方 Makefile 里的构建标签，tun 的 gvisor 栈要靠它
-gomobile bind -target=ios -tags with_gvisor -o "$OUT" .
+# 标签说明：
+#   with_gvisor —— mihomo 官方 Makefile 的标签，tun 的 gvisor 栈要靠它
+#   netgo osusergo —— 强制纯 Go 的 DNS/用户解析。不关 cgo 解析器时，Go 会引用
+#     res_9_ninit / res_9_nsearch / res_9_nclose，而 iOS SDK 的 libresolv 里没有这几个符号，
+#     链接阶段直接报 Undefined symbols for architecture arm64
+gomobile bind -target=ios -tags "with_gvisor netgo osusergo" -o "$OUT" .
 
 echo "== 5/5 完成 =="
 ls -la "$OUT"
