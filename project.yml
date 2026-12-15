@@ -42,8 +42,8 @@ targets:
       # 内核框架由 CI 注入：Frameworks/Mihomo.xcframework 不存在时不能写在这里，
       # 否则 Xcode 报 "There is no XCFramework found"（optional: true 也不豁免）。
       # 本地要在 Xcode 里手加时，见 docs/02-内核集成.md。
-      # CORE_BEGIN
-      # CORE_END
+      # CORE_ITEM_BEGIN
+      # CORE_ITEM_END
 
   # ---------------- 隧道扩展 ----------------
   PacketTunnel:
@@ -58,7 +58,7 @@ targets:
         INFOPLIST_FILE: PacketTunnel/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: PacketTunnel/PacketTunnel.entitlements
-    dependencies:
-      # 内核框架同上
-      # CORE_BEGIN
-      # CORE_END
+    # 内核框架同上：整个 dependencies 块由 inject-framework.py 生成
+    # （写空的 `dependencies:` 会被 xcodegen 判成 "expected Array<Any> found"）
+    # CORE_BLOCK_BEGIN
+    # CORE_BLOCK_END

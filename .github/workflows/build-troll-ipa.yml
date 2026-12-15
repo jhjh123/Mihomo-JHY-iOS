@@ -75,8 +75,16 @@ jobs:
           grep -q "Mihomo.xcframework" project.yml || { echo "注入失败"; exit 1; }
           grep -n "CORE_BEGIN" -A2 project.yml
 
+      # 不用 brew：这台 Intel runner 上 `brew install xcodegen` 要从源码编，
+      # 实测花了 5 分钟（还会报 Tier 3 警告）。直接拿官方 release 的二进制，几秒钟。
       - name: 装 xcodegen
-        run: brew install xcodegen
+        run: |
+          set -e
+          curl -fsSL -o /tmp/xcodegen.zip \
+            https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          sudo cp /tmp/xcodegen/xcodegen/usr/local/bin/xcodegen /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: 生成 Xcode 工程
         working-directory: ${{ steps.loc.outputs.dir }}
