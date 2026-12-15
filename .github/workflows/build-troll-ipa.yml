@@ -57,7 +57,15 @@ jobs:
           go-version: "1.23"
           cache: false
 
-      # 这一步是整条链里最慢的（拉 mihomo 依赖 + 交叉编译），首次约 5–10 分钟
+      # 内核编一次 14 分钟，重跑时没必要再来一遍：按 mihomo 版本 + 包装层源码做 key
+      - name: 恢复内核缓存
+        id: corecache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.loc.outputs.dir }}/Frameworks/Mihomo.xcframework
+          key: mihomo-core-${{ hashFiles(format('{0}/scripts/mihomo-ios/main.go', steps.loc.outputs.dir)) }}-v1.19.35
+
+      # 这一步是整条链里最慢的（拉 mihomo 依赖 + 交叉编译），冷启动约 14 分钟
       - name: 编内核 mihomo v1.19.35
         working-directory: ${{ steps.loc.outputs.dir }}
         run: |
@@ -85,7 +93,10 @@ jobs:
           curl -fsSL -o /tmp/xcodegen.zip \
             https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
-          sudo cp /tmp/xcodegen/xcodegen/usr/local/bin/xcodegen /usr/local/bin/xcodegen
+          # 包里路径随版本变（有时是 usr/local/bin，有时直接是根），用 find 找
+          BIN=$(find /tmp/xcodegen -type f -name xcodegen | head -1)
+          test -n "$BIN" || { echo "压缩包里找不到 xcodegen 二进制"; find /tmp/xcodegen -maxdepth 3; exit 1; }
+          sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
           xcodegen --version
 
       - name: 生成 Xcode 工程
