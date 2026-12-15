@@ -20,7 +20,7 @@ REF="${MIHOMO_REF:-v1.19.35}"
 
 # CI 里缓存命中时产物已经在 Frameworks/ 下，直接复用，省掉 14 分钟
 if [ -d "$OUT" ] && [ "${FORCE_CORE:-0}" != "1" ]; then
-  echo "已有 $OUT，跳过编译（要强制重编：FORCE_CORE=1 bash $0）"
+  echo "已有 ${OUT}，跳过编译（要强制重编：FORCE_CORE=1 bash $0）"
   du -sh "$OUT"
   exit 0
 fi
