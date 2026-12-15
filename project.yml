@@ -31,6 +31,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jianghu.MihomoJHY
+        # 显式写死产物名：不写时 XcodeGen 在某些组合下会把 PRODUCT_NAME 落成空串，
+        # 结果就是 "Multiple commands produce '.../.app'"
+        PRODUCT_NAME: MihomoJHY
+        PRODUCT_MODULE_NAME: MihomoJHY
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: App/MihomoJHY.entitlements
@@ -55,6 +59,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jianghu.MihomoJHY.PacketTunnel
+        PRODUCT_NAME: PacketTunnel
+        PRODUCT_MODULE_NAME: PacketTunnel
         INFOPLIST_FILE: PacketTunnel/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: PacketTunnel/PacketTunnel.entitlements
